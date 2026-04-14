@@ -1,0 +1,4 @@
+target/
+*.vindex/
+audit.jsonl
+.env
