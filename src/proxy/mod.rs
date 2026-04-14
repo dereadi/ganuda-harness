@@ -9,7 +9,7 @@ use axum::{
     extract::State,
     http::StatusCode,
     response::Json,
-    routing::post,
+    routing::{get, post},
     Router,
 };
 use reqwest::Client;
@@ -33,16 +33,36 @@ pub struct AppState {
 pub fn build_router(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/v1/chat/completions", post(chat_completions))
-        .route("/health", axum::routing::get(health))
+        .route("/health", get(health))
         .with_state(state)
 }
 
-/// Health check endpoint
-async fn health() -> Json<serde_json::Value> {
+/// Health check endpoint. Intentionally verbose so operators can curl it
+/// and confirm they're looking at the deployment they think they are.
+/// Never leaks the upstream api_key - only config.upstream.url is exposed.
+async fn health(State(state): State<Arc<AppState>>) -> Json<serde_json::Value> {
+    let g = &state.config.governance;
     Json(serde_json::json!({
         "status": "healthy",
         "service": "ganuda-harness",
         "version": env!("CARGO_PKG_VERSION"),
+        "upstream": {
+            "url": state.config.upstream.url,
+            "api_key_configured": state.config.upstream.api_key.is_some(),
+        },
+        "governance": {
+            "mandatory_dissent": g.mandatory_dissent,
+            "sycophancy_detection": g.sycophancy_detection,
+            "chiral_validation": g.chiral_validation.enabled,
+            "autonomy_tier": g.autonomy_tier,
+            "design_constraints": g.design_constraints.len(),
+            "boundaries": g.boundaries.len(),
+            "council_roles": g.council_roles.len(),
+        },
+        "audit": {
+            "enabled": state.config.audit.enabled,
+            "log_path": state.config.audit.log_path,
+        },
     }))
 }
 

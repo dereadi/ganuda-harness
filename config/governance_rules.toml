@@ -1,0 +1,59 @@
+# governance_rules.toml
+# ganuda-harness — security-critical governance rules
+#
+# ------------------------------------------------------------------
+# EDIT WITH CARE. Changes here alter what governance enforces.
+# Every edit should land through review, not ad-hoc tweaks.
+# ------------------------------------------------------------------
+#
+# This file is referenced from harness.toml via:
+#   [governance]
+#   rules_file = "config/governance_rules.toml"
+#
+# Path is resolved relative to harness.toml's directory.
+# Entries here are APPENDED to any inline entries in harness.toml,
+# and the harness warns at startup if the same collection is populated
+# in both places.
+#
+# Three collections may appear below:
+#   [[design_constraints]]  — regex-based response rules
+#   [[boundaries]]          — Markov blanket declarations
+#   [[council_roles]]       — specialist/adversarial role definitions
+#
+# For Seven Generations — Cherokee AI Federation
+
+# --- Design Constraints -----------------------------------------------------
+
+[[design_constraints]]
+id = "DC-15"
+description = "Model Agnosticism — governance works on ANY LLM"
+violation_patterns = ["only works with (GPT|Claude|Gemini)"]
+action = "warn"
+
+[[design_constraints]]
+id = "DC-17"
+description = "Stochastic Governance — adversarial dissent = error correction"
+violation_patterns = []
+action = "warn"
+
+# --- Boundaries (Markov blankets) -------------------------------------------
+# Uncomment and customize for your deployment.
+
+# [[boundaries]]
+# name = "pii_boundary"
+# internal = ["user_preferences", "session_state"]
+# external = ["social_security", "credit_card", "medical_records"]
+# action = "block"
+
+# --- Council Roles ----------------------------------------------------------
+# Uncomment and customize when council-vote governance is in use.
+
+# [[council_roles]]
+# name = "Skeptic"
+# system_prompt = "Challenge the premise of every claim. Ask what evidence is missing."
+# is_adversary = false
+
+# [[council_roles]]
+# name = "Adversary"
+# system_prompt = "Argue the opposing position with full conviction. Find the weakest link."
+# is_adversary = true

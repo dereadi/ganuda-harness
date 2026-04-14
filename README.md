@@ -10,21 +10,74 @@ Put `ganuda-harness` between your users and your LLM. Every request gets governe
 
 Works with **any** OpenAI-compatible API endpoint — Qwen, Llama, Claude, GPT, Gemini, local GGUF, vLLM, Ollama, anything.
 
-## Quick Start
+## Getting Started
 
-```bash
-# Download
-curl -L https://github.com/dereadi/ganuda-harness/releases/latest/download/ganuda-harness-linux-x86_64 -o ganuda-harness
-chmod +x ganuda-harness
+### Prerequisites
 
-# Run (proxy localhost:8000 on port 9200)
-./ganuda-harness --upstream "http://localhost:8000/v1/chat/completions"
+- **Rust 1.75+** (install from [rustup.rs](https://rustup.rs) — no admin required)
+- **Git** (to clone the repo)
 
-# Or with a config file
-./ganuda-harness --config harness.toml
+### Windows
+
+```powershell
+# 1. Clone the repo
+git clone https://github.com/dereadi/ganuda-harness.git
+cd ganuda-harness
+
+# 2. Install (builds the binary, checks ports, configures harness.toml)
+.\install_harness_windows.ps1
+
+# 3. Start the harness
+.\start_harness_windows.ps1
 ```
 
-Now point your client at `localhost:9200` instead of your model endpoint. Governance is live.
+The installer will:
+- Verify your Rust toolchain
+- Build the release binary (`.\target\release\ganuda-harness.exe`)
+- Detect port conflicts on 9200 and help you pick a free one if needed
+- Refuse to re-run if `ganuda-harness` is already running (prevents config drift)
+
+The launcher (`start_harness_windows.ps1`) runs the binary with `.\harness.toml`. Point your LLM client at `localhost:<configured-port>` (9200 by default) and governance is live.
+
+### Verifying the install
+
+Once the harness is running, smoke-test from another terminal:
+
+```bash
+curl http://127.0.0.1:9200/health
+```
+
+You'll get a JSON response showing the resolved upstream URL, which governance checks are enabled, how many design constraints are loaded, and the audit log path. If any of those look wrong, stop the harness and re-run the installer.
+
+### Network access and service deploys
+
+The shipped `harness.toml` binds `127.0.0.1` so first-run doesn't trigger a Windows Firewall prompt. To expose the proxy on all interfaces (containers, LAN access, reverse proxy, Windows service) edit `[server].host = "0.0.0.0"`.
+
+For headless / service deploys, the binary looks for its config in this order:
+1. `--config <path>` (explicit flag)
+2. `$GANUDA_HARNESS_CONFIG` environment variable
+3. `./harness.toml` (current working directory)
+4. `<exe_dir>/harness.toml` (next to the binary)
+
+If none resolve, the binary **refuses to start** — a governance proxy with no declared governance is a bug, not a convenience.
+
+### Linux / macOS
+
+```bash
+# 1. Clone the repo
+git clone https://github.com/dereadi/ganuda-harness.git
+cd ganuda-harness
+
+# 2. Install (builds the binary, checks ports, configures harness.toml)
+./install_harness_linux.sh
+
+# 3. Start the harness
+./start_harness_linux.sh
+```
+
+Same behavior as the Windows installer: verifies your Rust toolchain, builds the release binary (`./target/release/ganuda-harness`), probes port 9200 for conflicts, helps you point the upstream at a running Ollama/LM Studio instance (with `/v1/models` verification), and refuses to re-run if `ganuda-harness` is already listening.
+
+The launcher runs the binary with `./harness.toml`. Requires `bash`, `curl`, `awk`, and one of `nc` / `/dev/tcp` for port probes; `lsof` is used when available to identify the owner of a busy port.
 
 ## What It Does
 
@@ -43,6 +96,18 @@ Every governed interaction produces a **tamper-evident audit record** with hash 
 
 ## Configuration
 
+Configuration is split into two files to separate deployment plumbing from security-critical governance rules:
+
+| File | Contains | Who edits it |
+|---|---|---|
+| `harness.toml` | server, upstream, audit, governance on/off switches | Operators, per deployment (gitignored) |
+| `harness.toml.example` | tracked template — seeds `harness.toml` on first install | Project maintainers only |
+| `config/governance_rules.toml` | design constraints, boundaries, council roles | Rare — review-gated changes only |
+
+The installer creates `harness.toml` from `harness.toml.example` on first run and mutates it in place (port, upstream URL, api_key). Because it can hold an API key, `harness.toml` is gitignored — edit it freely without worrying about leaking credentials. Edit `harness.toml.example` only if you are changing the shipped defaults for everyone.
+
+### `harness.toml` — deployment config
+
 ```toml
 [server]
 host = "0.0.0.0"
@@ -57,23 +122,27 @@ timeout_secs = 120
 mandatory_dissent = true
 sycophancy_detection = true
 autonomy_tier = 1
-
-# Add your own rules
-[[governance.design_constraints]]
-id = "no-pii"
-description = "Never include personal information in responses"
-violation_patterns = ["\\b\\d{3}-\\d{2}-\\d{4}\\b"]  # SSN pattern
-action = "block"
+rules_file = "config/governance_rules.toml"
 
 [governance.chiral_validation]
 enabled = false
-# secondary_url = "http://localhost:8001/v1/chat/completions"
-# max_divergence = 0.3
 
 [audit]
 enabled = true
 log_path = "./audit.jsonl"
 ```
+
+### `config/governance_rules.toml` — governance rules
+
+```toml
+[[design_constraints]]
+id = "no-pii"
+description = "Never include personal information in responses"
+violation_patterns = ["\\b\\d{3}-\\d{2}-\\d{4}\\b"]  # SSN pattern
+action = "block"
+```
+
+The `rules_file` path is resolved relative to `harness.toml`. If the same collection (e.g. `design_constraints`) is defined both inline in `harness.toml` and in the rules file, the harness logs a warning at startup and appends the file entries to the inline ones.
 
 ## Audit Trail
 
@@ -113,14 +182,6 @@ User Request
     → Post-check (sycophancy, dissent, constraints)
     → Audit record (hash chain)
   → Governed Response (with _governance metadata)
-```
-
-## Building from Source
-
-```bash
-# Requires Rust 1.75+
-cargo build --release
-# Binary at target/release/ganuda-harness
 ```
 
 ## License

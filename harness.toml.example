@@ -1,0 +1,41 @@
+# harness.toml
+# ganuda-harness — operator configuration
+# For Seven Generations — Cherokee AI Federation
+#
+# Security-critical governance rules (design constraints, boundaries,
+# council roles) live in the file referenced by governance.rules_file.
+# This file is for deployment/plumbing: where to listen, what to proxy,
+# how to audit.
+
+[server]
+# Default is loopback-only for safety. Switch to "0.0.0.0" to expose the
+# proxy on all interfaces (required for containers, LAN access, or when
+# running behind a reverse proxy / service manager on another host).
+host = "127.0.0.1"
+port = 9200
+
+[upstream]
+url = "http://localhost:8000/v1/chat/completions"
+# api_key = "your-key-here"   # Uncomment for API-key-protected endpoints
+timeout_secs = 120
+# model = "qwen2.5-72b"       # Optional: override model name in requests
+
+[governance]
+mandatory_dissent = true
+sycophancy_detection = true
+autonomy_tier = 1
+
+# Governance rules (design_constraints, boundaries, council_roles) live here.
+# Path is relative to this file's directory.
+rules_file = "config/governance_rules.toml"
+
+[governance.chiral_validation]
+enabled = false
+# secondary_url = "http://localhost:8001/v1/chat/completions"
+max_divergence = 0.3
+
+[audit]
+enabled = true
+log_path = "./audit.jsonl"
+hash_algorithm = "sha256"
+include_payloads = false

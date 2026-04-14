@@ -2,3 +2,7 @@ target/
 *.vindex/
 audit.jsonl
 .env
+
+# Operator config — seeded from harness.toml.example by the installer.
+# Mutated at install time (port, upstream URL, api_key) — do NOT commit.
+harness.toml
